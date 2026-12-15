@@ -57,9 +57,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -127,3 +128,30 @@ jobs:
           else
             echo "No encoded assets; nothing to do."
           fi
+
+  publish:
+    needs: [desktop, android, website]
+    if: always() && (needs.desktop.result == 'success' || needs.android.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish release with exe and APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0
+          name: LaunchProof v0.1.0
+          body: |
+            LaunchProof v0.1.0 — autonomous QA agent. Proof over claims.
+            Download the Windows .exe installer or Android .apk below and test.
+            Founder: Mashhood Ali
+          files: |
+            artifacts/**/*.exe
+            artifacts/**/*.apk
+            artifacts/**/*.deb
+            artifacts/**/*.AppImage
+            artifacts/**/*.zip
+          fail_on_unmatched_files: false
