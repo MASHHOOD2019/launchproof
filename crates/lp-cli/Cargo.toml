@@ -1,0 +1,20 @@
+[package]
+name = "lp-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lp"
+path = "src/main.rs"
+
+[dependencies]
+lp-core = { path = "../lp-core" }
+lp-storage = { path = "../lp-storage" }
+tokio.workspace = true
+clap.workspace = true
+url.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing-subscriber.workspace = true
+serde_json.workspace = true
