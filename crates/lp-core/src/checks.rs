@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn missing_alt_detected() {
-        let f = check_missing_alt(r#"<img src="a.png"><img src="b.png" alt="ok">"#, "https://x.test");
+        let f = check_missing_alt(r##"<img src="a.png"><img src="b.png" alt="ok">"#, "https://x.test");
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].category, Category::Accessibility);
     }
@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn flow_entries_detected() {
-        let f = detect_flow_entries(r#"<form action="/l"><input type="password"></form>"#, "https://x.test");
+        let f = detect_flow_entries(r#"<form action="/l"><input type="password"></form>"##, "https://x.test");
         assert_eq!(f.len(), 2);
         assert!(f.iter().all(|x| x.severity == Severity::Info));
     }

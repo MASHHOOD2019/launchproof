@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn extract_links_same_host_only() {
-        let html = r#"<a href="/about">A</a><a href="https://other.test/x">O</a><a href="#s">S</a>"#;
+        let html = r##"<a href="/about">A</a><a href="https://other.test/x">O</a><a href="#s">S</a>"##;
         let links = Crawler::extract_links(html, "https://example.test").unwrap();
         assert_eq!(links.len(), 1);
         assert!(links[0].ends_with("/about"));
@@ -178,14 +178,14 @@ mod tests {
 
     #[test]
     fn extract_links_dedupes() {
-        let html = r#"<a href="/a">1</a><a href="/a">2</a>"#;
+        let html = r##"<a href="/a">1</a><a href="/a">2</a>"#;
         let links = Crawler::extract_links(html, "https://example.test").unwrap();
         assert_eq!(links.len(), 1);
     }
 
     #[test]
     fn extract_asset_refs_finds_three() {
-        let html = r#"<img src="/a.png"><script src="/b.js"></script><link rel="stylesheet" href="/c.css">"#;
+        let html = r#"<img src="/a.png"><script src="/b.js"></script><link rel="stylesheet" href="/c.css">"##;
         let refs = Crawler::extract_asset_refs(html, "https://example.test").unwrap();
         assert_eq!(refs.len(), 3);
     }
