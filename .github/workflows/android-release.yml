@@ -1,0 +1,111 @@
+name: android-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decode binary assets
+        shell: bash
+        run: python3 scripts/decode-assets.py || python scripts/decode-assets.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/web/package-lock.json
+
+      - name: Install frontend deps
+        run: npm --prefix apps/desktop/web ci
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
+
+      - name: Build release APK (not debug)
+        working-directory: apps/desktop/src-tauri
+        env:
+          NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: /usr/local/lib/android/sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+          CC_aarch64_linux_android: /usr/local/lib/android/sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+        run: |
+          cargo tauri android init
+          cargo tauri android build --apk --target aarch64
+
+      - name: Sign, verify, and size-guard the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          unsigned="$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*release-unsigned.apk' -print -quit)"
+          test -n "$unsigned"
+          echo "Unsigned APK: $unsigned ($(stat -c%s "$unsigned") bytes)"
+
+          build_tools="$ANDROID_HOME/build-tools/34.0.0"
+          workdir="$(mktemp -d)"
+          aligned="$workdir/aligned.apk"
+          signed="$GITHUB_WORKSPACE/LaunchProof-0.1.0-arm64.apk"
+          keystore="$workdir/launchproof-test.keystore"
+
+          "$build_tools/zipalign" -p -f 4 "$unsigned" "$aligned"
+          keytool -genkeypair -v \
+            -keystore "$keystore" \
+            -storepass launchproof-test \
+            -keypass launchproof-test \
+            -alias launchproof \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=LaunchProof Test, O=Mashhood Ali, C=PK"
+          "$build_tools/apksigner" sign \
+            --ks "$keystore" \
+            --ks-pass pass:launchproof-test \
+            --key-pass pass:launchproof-test \
+            --out "$signed" \
+            "$aligned"
+          "$build_tools/apksigner" verify --verbose --print-certs "$signed"
+
+          size="$(stat -c%s "$signed")"
+          echo "Signed APK: $signed ($size bytes)"
+          # The previous release-unsigned APK was about 21 MB. Fail rather
+          # than publish another bloated debug-sized build.
+          test "$size" -lt 41943040
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: launchproof-android-signed-apk
+          path: LaunchProof-0.1.0-arm64.apk
+          if-no-files-found: error
+
+      - name: Replace APK assets in v0.1.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for asset in \
+            app-universal-release-unsigned.apk \
+            app-universal-debug.apk \
+            LaunchProof-0.1.0-arm64.apk
+          do
+            gh release delete-asset v0.1.0 "$asset" --yes || true
+          done
+          gh release upload v0.1.0 LaunchProof-0.1.0-arm64.apk
