@@ -1,7 +1,7 @@
 //! LaunchProof headless CLI for CI and fixture audits.
 
 use clap::{Parser, Subcommand};
-use lp_core::browser::{discover_page_ws, CdpClient};
+use lp_core::browser::capture_pair_managed;
 use lp_core::checks::{
     check_asset_sizes, check_broken_links, check_missing_alt, check_missing_meta, detect_flow_entries,
 };
@@ -43,8 +43,9 @@ enum Command {
     /// Capture desktop + mobile screenshots via CDP
     Screenshot {
         url: String,
-        #[arg(long, default_value = "http://127.0.0.1:9222")]
-        cdp: String,
+        /// Optional existing Chrome debug endpoint; omit to auto-launch headless Chrome
+        #[arg(long)]
+        cdp: Option<String>,
         #[arg(long, default_value = "screenshots")]
         dir: PathBuf,
     },
@@ -128,15 +129,7 @@ async fn main() {
             }
         }
         Command::Screenshot { url, cdp, dir } => {
-            let ws = match discover_page_ws(&cdp).await {
-                Ok(w) => w,
-                Err(e) => fail(&format!("CDP discovery failed (is Chrome running with --remote-debugging-port?): {e}")),
-            };
-            let mut client = match CdpClient::connect(&ws).await {
-                Ok(c) => c,
-                Err(e) => fail(&format!("CDP connect failed: {e}")),
-            };
-            let (desktop, mobile) = match client.capture_pair(&url, 20).await {
+            let (desktop, mobile) = match capture_pair_managed(&url, cdp.as_deref(), 20).await {
                 Ok(p) => p,
                 Err(e) => fail(&format!("capture failed: {e}")),
             };
