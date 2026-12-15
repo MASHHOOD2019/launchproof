@@ -26,7 +26,7 @@ export function renderHtml(report: AuditReport): string {
 
   const shots = report.screenshots.length
     ? report.screenshots.map((s) => `<figure><img src="${esc(s.path)}" alt="${esc(s.viewport)} capture"><figcaption>${esc(s.viewport)} · ${esc(s.url)}</figcaption></figure>`).join('')
-    : '<p class=empty>No screenshots captured. Start Chrome with --remote-debugging-port=9222 and run Capture proof to attach desktop 1440px and mobile 390px images.</p>';
+    : '<p class=empty>No screenshots captured. Run Capture proof in the Windows/Linux app (it launches Chrome itself) to attach desktop 1440px and mobile 390px images.</p>';
 
   return `<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>LaunchProof — ${esc(report.url)}</title><style>
 body{margin:0;padding:32px;background:linear-gradient(135deg,#050816,#0B1026);color:#f8fafc;font-family:Inter,system-ui,sans-serif}
