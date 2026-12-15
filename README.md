@@ -108,7 +108,7 @@ cargo run -p lp-cli -- audit https://example.com
 cargo run -p lp-cli -- list --limit 20
 cargo run -p lp-cli -- show https://example.com
 cargo run -p lp-cli -- export https://example.com --format pdf
-cargo run -p lp-cli -- screenshot https://example.com --cdp http://127.0.0.1:9222
+cargo run -p lp-cli -- screenshot https://example.com   # auto-launches headless Chrome/Edge
 ```
 
 ## MCP usage
@@ -125,16 +125,19 @@ Tools: `audit_url`, `get_report`, `verify_claims`, `screenshot_page`.
 
 ## Screenshot capture
 
-```bash
-google-chrome --remote-debugging-port=9222
-```
-Then use Capture proof in the desktop app, CLI `screenshot`, or MCP `screenshot_page`.
+No setup. On Windows/Linux the app finds installed Chrome/Edge/Brave/Chromium,
+launches it headless on a free loopback port, captures desktop 1440 + mobile 390,
+then kills it. Use Capture proof in the app, CLI `screenshot`, or MCP
+`screenshot_page`. Override the browser with `LAUNCHPROOF_BROWSER=/path/to/chrome`,
+or pass an existing debug endpoint (`--cdp http://127.0.0.1:9222`).
+Android: capture is not available yet (Android blocks apps launching Chrome in
+debug mode) and the app says so plainly instead of faking a screenshot.
 
 ## Honest limits
 
 - Frontend build verified; Rust compile proof comes from GitHub Actions. Binaries exist only after a successful CI run.
 - Browser mode is labelled SAMPLE only; live audits run in desktop app, CLI or MCP.
-- CDP capture requires Chrome on port 9222.
+- Screenshot capture auto-launches installed Chrome/Edge on Windows/Linux; not available on Android yet (honest error, no fake image).
 - Claim verification compares a claim to its own source document; true mismatch needs a second data source.
 - Blocked sites (401/403/429, robots disallow) are refused honestly.
 - No fake metrics, no invented users, no mock screenshots.
