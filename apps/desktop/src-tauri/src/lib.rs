@@ -237,6 +237,7 @@ async fn perform_audit(url: &str) -> Result<AuditReport, String> {
     })
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
