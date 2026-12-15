@@ -1,0 +1,129 @@
+name: release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode binary assets
+        shell: bash
+        run: python3 scripts/decode-assets.py || python scripts/decode-assets.py
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/web/package-lock.json
+      - name: Install Tauri deps (linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Install frontend deps
+        run: npm --prefix apps/desktop/web ci
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
+      - name: Build desktop (exe installer on Windows, deb/AppImage on Linux)
+        working-directory: apps/desktop/src-tauri
+        run: cargo tauri build --target ${{ matrix.target }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: launchproof-${{ matrix.os }}
+          path: target/${{ matrix.target }}/release/bundle/**/*
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode binary assets
+        shell: bash
+        run: python3 scripts/decode-assets.py || python scripts/decode-assets.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/web/package-lock.json
+      - name: Install frontend deps
+        run: npm --prefix apps/desktop/web ci
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
+      - name: Init and build APK
+        working-directory: apps/desktop/src-tauri
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.1.10909125
+        run: |
+          cargo tauri android init
+          cargo tauri android build --apk --target aarch64
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: launchproof-android-apk
+          path: apps/desktop/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode binary assets
+        shell: bash
+        run: python3 scripts/decode-assets.py || python scripts/decode-assets.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/web/package-lock.json
+      - name: Build and zip website
+        run: |
+          npm --prefix apps/desktop/web ci
+          npm --prefix apps/desktop/web run build
+          cp README.md apps/desktop/web/dist/
+          cd apps/desktop/web && zip -r ../../../LaunchProof-website.zip dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaunchProof-website
+          path: LaunchProof-website.zip
+          if-no-files-found: error
+
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Materialize binary assets into repo
+        run: |
+          if find . \( -name '*.b64' -o -name '*.b64.part*' \) -not -path './.git/*' | grep -q .; then
+            python3 scripts/decode-assets.py
+            find . \( -name '*.b64' -o -name '*.b64.part*' \) -not -path './.git/*' -delete
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Add binary assets (icons + proof screenshots) [skip ci]"
+            git push
+          else
+            echo "No encoded assets; nothing to do."
+          fi
