@@ -1,6 +1,6 @@
 //! LaunchProof Tauri v2 shell: commands bridging the lp-core engine and storage.
 
-use lp_core::browser::{discover_page_ws, CdpClient, ScreenshotData};
+use lp_core::browser::{capture_pair_managed, ScreenshotData};
 use lp_core::checks::{
     check_asset_sizes, check_broken_links, check_missing_alt, check_missing_meta, detect_flow_entries,
 };
@@ -74,10 +74,11 @@ async fn capture_screenshots(
     cdp_http: Option<String>,
     app: tauri::AppHandle,
 ) -> Result<CaptureResult, String> {
-    let cdp = cdp_http.unwrap_or_else(|| "http://127.0.0.1:9222".to_string());
-    let ws = discover_page_ws(&cdp).await.map_err(|e| e.to_string())?;
-    let mut client = CdpClient::connect(&ws).await.map_err(|e| e.to_string())?;
-    let (desktop, mobile) = client.capture_pair(&url, 20).await.map_err(|e| e.to_string())?;
+    // No endpoint given: desktop launches its own headless Chrome/Edge;
+    // Android returns a clear honest error (never a fake screenshot).
+    let (desktop, mobile) = capture_pair_managed(&url, cdp_http.as_deref(), 20)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let dir = app
         .path()
