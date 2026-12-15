@@ -2,7 +2,7 @@
 //! Tools: audit_url, get_report, verify_claims, screenshot_page.
 //! Protocol frames go to stdout; all logging goes to stderr.
 
-use lp_core::browser::{discover_page_ws, CdpClient};
+use lp_core::browser::capture_pair_managed;
 use lp_core::checks::{
     check_asset_sizes, check_broken_links, check_missing_alt, check_missing_meta, detect_flow_entries,
 };
@@ -123,12 +123,10 @@ async fn dispatch(method: &str, params: &Value, store: &Store) -> Result<Value, 
                         .get("cdp_http")
                         .and_then(|v| v.as_str())
                         .map(|s| s.to_string())
-                        .or_else(|| std::env::var("LAUNCHPROOF_CDP_HTTP").ok())
-                        .unwrap_or_else(|| "http://127.0.0.1:9222".to_string());
-                    let ws = discover_page_ws(&cdp).await.map_err(|e| (-32603, e.to_string()))?;
-                    let mut client = CdpClient::connect(&ws).await.map_err(|e| (-32603, e.to_string()))?;
-                    let (desktop, mobile) =
-                        client.capture_pair(url, 20).await.map_err(|e| (-32603, e.to_string()))?;
+                        .or_else(|| std::env::var("LAUNCHPROOF_CDP_HTTP").ok());
+                    let (desktop, mobile) = capture_pair_managed(url, cdp.as_deref(), 20)
+                        .await
+                        .map_err(|e| (-32603, e.to_string()))?;
                     let dir = std::env::var("LAUNCHPROOF_SHOTS_DIR")
                         .unwrap_or_else(|_| "screenshots".to_string());
                     std::fs::create_dir_all(&dir).map_err(|e| (-32603, e.to_string()))?;
