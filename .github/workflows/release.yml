@@ -77,6 +77,8 @@ jobs:
         working-directory: apps/desktop/src-tauri
         env:
           NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: /usr/local/lib/android/sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+          CC_aarch64_linux_android: /usr/local/lib/android/sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
         run: |
           cargo tauri android init
           cargo tauri android build --apk --target aarch64
