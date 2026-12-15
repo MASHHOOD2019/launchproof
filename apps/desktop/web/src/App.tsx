@@ -135,7 +135,7 @@ export default function App() {
 
   const onCapture = useCallback(async () => {
     if (!report) return;
-    if (!live) { notify('error', 'CDP capture needs the desktop app with Chrome on port 9222.'); return; }
+    if (!live) { notify('error', 'Screenshot capture needs the Windows/Linux app (it launches Chrome itself). Android capture is not available yet.'); return; }
     setCaptureBusy(true);
     push('info', 'CDP capture requested — desktop 1440 + mobile 390.');
     try {
