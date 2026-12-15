@@ -40,7 +40,7 @@ export function Dashboard(props: ScreenProps) {
 
   const agents = [
     { name: 'Crawl engine', Icon: IconLink, ok: true, detail: mode === 'live' ? 'reqwest · robots respected' : 'SAMPLE fixture parser' },
-    { name: 'CDP capture', Icon: IconImage, ok: report.screenshots.length > 0 || !!props.capture, detail: props.capture ? 'desktop 1440 + mobile 390 attached' : 'needs Chrome on port 9222' },
+    { name: 'CDP capture', Icon: IconImage, ok: report.screenshots.length > 0 || !!props.capture, detail: props.capture ? 'desktop 1440 + mobile 390 attached' : 'auto-launches Chrome on Windows/Linux' },
     { name: 'Local store', Icon: IconDatabase, ok: mode === 'live', detail: mode === 'live' ? `${history.length} report${history.length === 1 ? '' : 's'} in SQLite` : 'browser mode · nothing persisted' },
     { name: 'Scheduler', Icon: IconClock, ok: !!scheduler?.running, detail: scheduler?.running ? `every ${scheduler.interval_hours}h · ${scheduler.runs} run${scheduler.runs === 1 ? '' : 's'}` : 'stopped' },
   ];

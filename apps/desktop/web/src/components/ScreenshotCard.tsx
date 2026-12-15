@@ -58,7 +58,7 @@ function EmptyShot({ mobile = false }: { mobile?: boolean }) {
       <IconImage className="h-7 w-7 text-slate-600" />
       <p className="text-[12px] font-semibold text-slate-400">No screenshot captured</p>
       <p className="max-w-[34ch] text-[10px] leading-relaxed text-slate-600">
-        LaunchProof never shows a mock image. Start Chrome with <span className="font-mono text-slate-500">--remote-debugging-port=9222</span>, then run <span className="text-slate-500">Capture proof</span> to attach a real {mobile ? '390px' : '1440px'} capture.
+        LaunchProof never shows a mock image. Run <span className="text-slate-500">Capture proof</span> in the Windows/Linux app — it launches Chrome itself — to attach a real {mobile ? '390px' : '1440px'} capture. Android capture is not available yet.
       </p>
     </div>
   );

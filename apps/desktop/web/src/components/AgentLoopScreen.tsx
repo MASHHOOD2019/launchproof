@@ -150,7 +150,7 @@ export function AgentLoopScreen(props: ScreenProps) {
         {!capture ? (
           <p className="mt-2 flex items-start gap-2 text-[11.5px] text-slate-500">
             <IconShield className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
-            LaunchProof never substitutes a mock screenshot. Run <span className="text-slate-400">Capture proof</span> on the Findings screen with Chrome listening on port 9222.
+            LaunchProof never substitutes a mock screenshot. Run <span className="text-slate-400">Capture proof</span> on the Findings screen the app launches Chrome itself on Windows/Linux.
           </p>
         ) : null}
       </section>

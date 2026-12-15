@@ -148,7 +148,7 @@ export function SettingsScreen(props: ScreenProps) {
         <ul className="mt-4 grid gap-2 border-t border-white/10 pt-3 text-[11.5px] text-slate-500 sm:grid-cols-2">
           <li>MIT License · local-first storage</li>
           <li>Read-only: no accounts, no form submission</li>
-          <li>CDP capture needs Chrome on port 9222</li>
+          <li>Screenshot capture auto-launches Chrome/Edge on Windows/Linux; not available on Android yet</li>
           <li>Claim mismatch needs a second data source</li>
         </ul>
       </section>
