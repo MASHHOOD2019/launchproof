@@ -45,7 +45,7 @@ pub struct ScreenshotData {
 }
 
 /// Resolve a page-target websocket URL from a running Chrome's HTTP endpoint.
-/// Chrome must be started with --remote-debugging-port=9222.
+/// The endpoint belongs to a Chrome started with --remote-debugging-port (ours or the user's).
 pub async fn discover_page_ws(http_base: &str) -> Result<String, AuditError> {
     let client = reqwest::Client::new();
     let url = format!("{}/json/list", http_base.trim_end_matches('/'));
@@ -432,6 +432,223 @@ pub struct LayoutMetrics {
 impl LayoutMetrics {
     pub fn has_overflow(&self) -> bool {
         self.content_width > self.viewport_width && self.viewport_width > 0
+    }
+}
+
+/// Honest message shown on mobile, where launching Chrome is not possible.
+pub const MOBILE_CAPTURE_UNAVAILABLE: &str = "Screenshot capture is not available in the Android app yet: Android does not allow an app to launch Chrome in debug mode, and LaunchProof never fakes a screenshot. Audit findings still work here. Use the Windows or Linux app for desktop + mobile screenshot proof.";
+
+/// Find an installed Chromium-family browser. Env override wins:
+/// LAUNCHPROOF_BROWSER, then CHROME_PATH. Desktop only.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn find_browser_executable() -> Option<std::path::PathBuf> {
+    for var in ["LAUNCHPROOF_BROWSER", "CHROME_PATH"] {
+        if let Ok(p) = std::env::var(var) {
+            let path = std::path::PathBuf::from(p);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut roots: Vec<std::path::PathBuf> = Vec::new();
+        for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            if let Ok(v) = std::env::var(var) {
+                roots.push(std::path::PathBuf::from(v));
+            }
+        }
+        let rels = [
+            r"Google\Chrome\Application\chrome.exe",
+            r"Microsoft\Edge\Application\msedge.exe",
+            r"BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"Chromium\Application\chrome.exe",
+        ];
+        for root in &roots {
+            for rel in rels {
+                let p = root.join(rel);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        for p in [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ] {
+            let path = std::path::PathBuf::from(p);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+        None
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let names = [
+            "google-chrome",
+            "google-chrome-stable",
+            "chromium",
+            "chromium-browser",
+            "microsoft-edge",
+            "brave-browser",
+            "brave",
+        ];
+        if let Ok(path_var) = std::env::var("PATH") {
+            for dir in std::env::split_paths(&path_var) {
+                for name in names {
+                    let p = dir.join(name);
+                    if p.is_file() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+        for p in [
+            "/usr/bin/google-chrome",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/snap/bin/chromium",
+        ] {
+            let path = std::path::PathBuf::from(p);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+        None
+    }
+}
+
+/// A headless browser we launched ourselves; killed on drop.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub struct HeadlessBrowser {
+    child: tokio::process::Child,
+    pub http_base: String,
+    user_data_dir: std::path::PathBuf,
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+impl HeadlessBrowser {
+    pub async fn launch() -> Result<Self, AuditError> {
+        let exe = find_browser_executable().ok_or_else(|| {
+            AuditError::Cdp(
+                "No Chrome, Edge, Brave or Chromium found on this computer. Install Google Chrome (free) and try again; LaunchProof launches it headless by itself, no setup needed."
+                    .into(),
+            )
+        })?;
+        // Pick a free loopback port so we never clash with the user's Chrome.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let port = listener.local_addr()?.port();
+        drop(listener);
+        let user_data_dir = std::env::temp_dir().join(format!(
+            "launchproof-chrome-{}-{}",
+            std::process::id(),
+            port
+        ));
+        std::fs::create_dir_all(&user_data_dir)?;
+        let mut cmd = tokio::process::Command::new(&exe);
+        cmd.args([
+            "--headless=new",
+            &format!("--remote-debugging-port={port}"),
+            "--remote-debugging-address=127.0.0.1",
+            &format!("--user-data-dir={}", user_data_dir.display()),
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-gpu",
+            "--hide-scrollbars",
+            "--mute-audio",
+            &format!("--window-size={DESKTOP_WIDTH},{DESKTOP_HEIGHT}"),
+            "about:blank",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+        // Containers/CI often cannot use Chrome's sandbox; opt-in only,
+        // normal desktop users keep the sandbox on.
+        if std::env::var("LAUNCHPROOF_NO_SANDBOX").as_deref() == Ok("1") {
+            cmd.args(["--no-sandbox", "--disable-dev-shm-usage"]);
+        }
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let child = cmd.spawn().map_err(|e| {
+            AuditError::Cdp(format!("could not launch {}: {e}", exe.display()))
+        })?;
+        let mut browser = Self {
+            child,
+            http_base: format!("http://127.0.0.1:{port}"),
+            user_data_dir,
+        };
+        // Wait until the DevTools endpoint answers (max ~15s).
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Ok(Some(status)) = browser.child.try_wait() {
+                return Err(AuditError::Cdp(format!(
+                    "browser exited during startup ({status}); try again or install Google Chrome"
+                )));
+            }
+            if discover_page_ws(&browser.http_base).await.is_ok() {
+                return Ok(browser);
+            }
+            if Instant::now() >= deadline {
+                return Err(AuditError::Cdp(
+                    "browser did not open its debug port within 15s".into(),
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
+    pub async fn shutdown(mut self) {
+        let _ = self.child.kill().await;
+        let _ = std::fs::remove_dir_all(&self.user_data_dir);
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+impl Drop for HeadlessBrowser {
+    fn drop(&mut self) {
+        let _ = self.child.start_kill();
+        let _ = std::fs::remove_dir_all(&self.user_data_dir);
+    }
+}
+
+/// Capture desktop + mobile screenshots the way a normal user expects:
+/// - explicit `cdp_http` endpoint given: use that already-running Chrome;
+/// - desktop, no endpoint: launch our own headless Chrome/Edge, capture, kill it;
+/// - Android/iOS, no endpoint: honest error, never a fake screenshot.
+pub async fn capture_pair_managed(
+    url: &str,
+    cdp_http: Option<&str>,
+    load_timeout_secs: u64,
+) -> Result<(ScreenshotData, ScreenshotData), AuditError> {
+    if let Some(base) = cdp_http.filter(|s| !s.trim().is_empty()) {
+        let ws = discover_page_ws(base).await?;
+        let mut client = CdpClient::connect(&ws).await?;
+        return client.capture_pair(url, load_timeout_secs).await;
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (url, load_timeout_secs);
+        Err(AuditError::Cdp(MOBILE_CAPTURE_UNAVAILABLE.into()))
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let browser = HeadlessBrowser::launch().await?;
+        let result = async {
+            let ws = discover_page_ws(&browser.http_base).await?;
+            let mut client = CdpClient::connect(&ws).await?;
+            client.capture_pair(url, load_timeout_secs).await
+        }
+        .await;
+        browser.shutdown().await;
+        result
     }
 }
 

@@ -78,7 +78,7 @@ pub fn render_html(report: &AuditReport) -> String {
     }
 
     let shots = if report.screenshots.is_empty() {
-        "<p class=empty>No screenshots captured. Start Chrome with --remote-debugging-port=9222 and run capture to attach desktop 1440px and mobile 390px proof.</p>".to_string()
+        "<p class=empty>No screenshots captured. Run capture in the Windows/Linux app (it launches Chrome itself) to attach desktop 1440px and mobile 390px proof.</p>".to_string()
     } else {
         report
             .screenshots
